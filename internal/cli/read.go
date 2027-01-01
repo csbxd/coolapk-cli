@@ -177,9 +177,10 @@ func runRead(cmd string, args []string, stdout, stderr io.Writer) error {
 	case "login":
 		return doLogin(o, fs, stdout)
 	case "logout":
-		cfg := loadConfig(o.configPath)
+		path := configPath(o.configPath)
+		cfg := loadConfig(path)
 		cfg.Session = coolapk.Session{}
-		if err := saveConfig(o.configPath, cfg); err != nil {
+		if err := saveConfig(path, cfg); err != nil {
 			return err
 		}
 		o.writeJSON(stdout, map[string]any{"ok": true, "loggedIn": false})
