@@ -19,6 +19,7 @@ func runRead(cmd string, args []string, stdout, stderr io.Writer) error {
 	firstItem := fs.String("first-item", "", "cursor first item")
 	lastItem := fs.String("last-item", "", "cursor last item")
 	kind := fs.String("kind", "", "kind")
+	topicName := fs.String("topic", "", "topic name (alias of --name)")
 	q := fs.String("q", "", "search keyword")
 	typ := fs.String("type", "all", "search type")
 	name := fs.String("name", "", "topic name")
@@ -54,10 +55,14 @@ func runRead(cmd string, args []string, stdout, stderr io.Writer) error {
 		case "follow":
 			return do(c.GetPageDataListWithCtx(ctx, coolapk.PageDataListRequest{URL: coolapk.HomeTabFollowFeedURL, Title: "关注", Page: *page, FirstItem: *firstItem, LastItem: *lastItem}))
 		case "topic":
-			if *name == "" {
-				return fmt.Errorf("--topic is required")
+			tag := *name
+			if tag == "" {
+				tag = *topicName
 			}
-			return do(c.GetTopicFeedWithCtx(ctx, coolapk.TopicFeedRequest{Tag: *name, Page: *page, FirstItem: *firstItem, LastItem: *lastItem}))
+			if tag == "" {
+				return fmt.Errorf("--name (or --topic) is required")
+			}
+			return do(c.GetTopicFeedWithCtx(ctx, coolapk.TopicFeedRequest{Tag: tag, Page: *page, FirstItem: *firstItem, LastItem: *lastItem}))
 		default:
 			return do(c.GetHomeFeedWithCtx(ctx, coolapk.HomeFeedRequest{Page: *page, FirstItem: *firstItem, LastItem: *lastItem}))
 		}
