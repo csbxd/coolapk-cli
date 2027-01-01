@@ -1,0 +1,143 @@
+openapi: 3.1.0
+info:
+  title: Coolapk API (v6) — as used by coolapk-cli
+  version: 0.1.0
+  description: >
+    OpenAPI definition of the Coolapk v6 endpoints wrapped by coolapk-cli.
+    Every response uses the envelope {"data": ...}; application errors use
+    {"status": <negative int>, "message": "..."} and map to APIError.
+    Authentication is by session Cookie (uid/username/token) plus
+    iOS-style device headers (X-App-Token, X-App-Device, User-Agent).
+    Most read endpoints work as a guest; writes require a session.
+  license:
+    name: Apache-2.0
+servers:
+  - url: https://api.coolapk.com/v6
+    description: Production Coolapk API
+tags:
+  - name: feeds
+  - name: search
+  - name: users
+  - name: account
+  - name: social
+paths:
+  /main/init:
+    get:
+      tags: [feeds]
+      summary: Main initialisation data (tabs, hot search keywords)
+      operationId: getMainInit
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /main/indexV8:
+    get:
+      tags: [feeds]
+      summary: Home (recommend) feed
+      operationId: getHomeFeed
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: firstLaunch, in: query, schema: { type: string } }
+        - { name: installTime, in: query, schema: { type: string } }
+        - { name: firstItem, in: query, schema: { type: string } }
+        - { name: lastItem, in: query, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /page/dataList:
+    get:
+      tags: [feeds]
+      summary: Server page data list
+      operationId: getPageDataList
+      parameters:
+        - { name: url, in: query, required: true, schema: { type: string } }
+        - { name: title, in: query, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: firstItem, in: query, schema: { type: string } }
+        - { name: lastItem, in: query, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /feed/detail:
+    post:
+      tags: [feeds]
+      summary: Feed detail
+      operationId: getFeedDetail
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: integer } }
+        - { name: rid, in: query, schema: { type: integer } }
+        - { name: fromApi, in: query, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /feed/replyList:
+    get:
+      tags: [feeds]
+      summary: Feed replies
+      operationId: getFeedReplies
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: integer } }
+        - { name: feedType, in: query, schema: { type: string } }
+        - { name: listType, in: query, schema: { type: string, default: lastupdate_desc } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: firstItem, in: query, schema: { type: string } }
+        - { name: lastItem, in: query, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /search:
+    get:
+      tags: [search]
+      summary: Search (type: all|product|feed|feedTopic|user|ershou|ask|dyh)
+      operationId: search
+      parameters:
+        - { name: type, in: query, required: true, schema: { type: string } }
+        - { name: searchValue, in: query, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: sort, in: query, schema: { type: string } }
+        - { name: firstItem, in: query, schema: { type: string } }
+        - { name: lastItem, in: query, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /topic/tagFeedList:
+    get:
+      tags: [feeds]
+      summary: Topic feed
+      operationId: getTopicFeed
+      parameters:
+        - { name: tag, in: query, required: true, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /account/checkLoginInfo:
+    get:
+      tags: [account]
+      summary: Validate/refresh the session (requires a session cookie)
+      operationId: checkLoginInfo
+      parameters:
+        - { name: checkInit, in: query, schema: { type: string, enum: ["0", "1"] } }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+  /feed/createFeed:
+    post:
+      tags: [feeds]
+      summary: Create a feed (login required)
+      operationId: createFeed
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                message: { type: string }
+                targetType: { type: string }
+                targetId: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Envelope' }
+components:
+  responses:
+    Envelope:
+      description: Standard Coolapk envelope
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: {}
+              status: { type: integer }
+              message: { type: string }
