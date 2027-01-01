@@ -87,10 +87,7 @@ func (c *Coolapk) ApplyLoginResponse(resp *RawResponse) (Session, error) {
 }
 
 // EnsureCDIDWithCtx makes sure the session carries a CDID, fetching one
-// from the device service when it does not. A failed fetch is not fatal:
-// the device keeps a random ID and later writes may be rejected, as the
-// app's own device page states. Login must not be blocked by the CDID
-// service being unavailable.
+// from the device service when it does not.
 func (c *Coolapk) EnsureCDIDWithCtx(ctx context.Context) (string, error) {
 	s := c.Session()
 	if !s.IsLoggedIn() {
@@ -101,7 +98,7 @@ func (c *Coolapk) EnsureCDIDWithCtx(ctx context.Context) (string, error) {
 	}
 	cdid, err := FetchCDID(ctx, s)
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 	c.SetCDID(cdid)
 	return cdid, nil
