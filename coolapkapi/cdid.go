@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,14 +69,14 @@ func buildCDIDPayload(s Session, d token.Device) (cdidPayload, error) {
 		Token:   s.Token,
 	}
 	if p.IDFV != "" {
-		enc, err := cdidEncodeUUID(p.IDFV)
+		enc, err := cdidEncodeUUID(p.IDFV, 0)
 		if err != nil {
 			return cdidPayload{}, err
 		}
 		p.IDFV = enc
 	}
 	if p.Install != "" {
-		enc, err := cdidEncodeField(p.Install, "install")
+		enc, err := cdidEncodeField(p.Install, 0)
 		if err != nil {
 			return cdidPayload{}, err
 		}
@@ -185,30 +186,64 @@ func cdidDeflate(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// cdidEncodeField shifts printable ASCII into a printable range, keyed by
-// the seed string's length.
-func cdidEncodeField(value, seed string) (string, error) {
+// cdidEncodeField shifts printable ASCII into a printable range keyed by
+// the seed, then reverses each half and interleaves them. Recovered from
+// the release binary's decompilation.
+func cdidEncodeField(value string, seed int64) (string, error) {
 	for _, r := range value {
 		if r < 0x20 || r > 0x7e {
 			return "", fmt.Errorf("coolapk: CDID field supports printable ASCII only")
 		}
 	}
-	shift := (len(seed) % 1000) % 50
-	out := make([]byte, len(value))
+	shift := (seed % 1000) % 50
+	enc := make([]byte, len(value))
 	for i := 0; i < len(value); i++ {
-		out[i] = byte(((int(value[i])+shift-31)%95+95)%95 + 1)
+		enc[i] = byte(((int(value[i])+int(shift)-31)%95+95)%95 + 32)
+	}
+	half := len(enc) / 2
+	ceilHalf := (len(enc) + 1) / 2
+	a := make([]byte, half)
+	for i := 0; i < half; i++ {
+		a[i] = enc[half-1-i]
+	}
+	b := make([]byte, len(enc)-ceilHalf)
+	for i := 0; i < len(b); i++ {
+		b[i] = enc[len(enc)-1-i]
+	}
+	out := make([]byte, 0, len(enc))
+	for i := 0; i < len(a) || i < len(b); i++ {
+		if i < len(a) {
+			out = append(out, a[i])
+		}
+		if i < len(b) {
+			out = append(out, b[i])
+		}
 	}
 	return string(out), nil
 }
 
-// cdidEncodeUUID encodes an identifier through its MD5.
-func cdidEncodeUUID(value string) (string, error) {
+// cdidEncodeUUID encodes an identifier through a byte-sum and its MD5.
+func cdidEncodeUUID(value string, seed int64) (string, error) {
 	for _, r := range value {
 		if r < 0x20 || r > 0x7e {
 			return "", fmt.Errorf("coolapk: CDID identity supports printable ASCII only")
 		}
 	}
-	return cdidEncodeField(cdidMD5(value), "uuid")
+	sum := 0
+	for i := 0; i < len(value); i++ {
+		sum += int(value[i])
+	}
+	digest := cdidMD5(strconv.Itoa(int(seed%100/10) + sum))
+	if len(digest) > 6 {
+		n := int(seed)
+		if n > 1 {
+			n--
+		}
+		if n > 0 && n < len(digest) {
+			digest = digest[:n]
+		}
+	}
+	return cdidEncodeField(digest, seed)
 }
 
 func cdidMD5(s string) string {
