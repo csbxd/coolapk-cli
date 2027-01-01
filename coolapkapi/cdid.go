@@ -22,10 +22,12 @@ import (
 // cdidKey is the AES-128 key the CDID service encrypts with.
 var cdidKey = []byte{'6', 'E', '4', '8', 'A', '7', 'D', '2', 0, 0, 0, 0, 0, 0, 0, 0}
 
-// FetchCDID asks the CDID service for an installation ID for the session.
+// FetchCDID asks the CDID service for an installation ID.
 func FetchCDID(ctx context.Context, s Session) (string, error) {
 	device := token.NewMockDevice()
-	payload, err := buildCDIDPayload(s, device)
+	other := token.NewMockDevice()
+	seed := time.Now().Unix() - 1660000000
+	payload, err := buildCDIDPayload(device, other.ID, seed)
 	if err != nil {
 		return "", err
 	}
@@ -52,37 +54,58 @@ func FetchCDID(ctx context.Context, s Session) (string, error) {
 	return "", fmt.Errorf("coolapk: CDID service unavailable: %w", lastErr)
 }
 
-// cdidPayload is the JSON body the CDID service is sent.
+// cdidPayload is the JSON body the CDID service is sent. Field names are
+// the obfuscated keys recovered from the release binary's type
+// descriptors; the first ten are constants.
 type cdidPayload struct {
-	Device  string `json:"device"`
-	IDFV    string `json:"idfv"`
-	Install string `json:"install"`
-	Token   string `json:"token"`
+	KU4 string     `json:"kU4"`
+	Ke6 string     `json:"Ke6"`
+	Gl1 string     `json:"Gl1"`
+	Ih2 string     `json:"Ih2"`
+	AAA string     `json:"AAA"`
+	BBB string     `json:"BBB"`
+	OW5 string     `json:"OW5"`
+	Bj9 string     `json:"Bj9"`
+	NP1 string     `json:"NP1"`
+	Ls7 string     `json:"Ls7"`
+	TP9 string     `json:"TP9"`
+	Th1 int64      `json:"th1"`
+	Tf8 cdidNested `json:"tf8"`
+	Pm4 string     `json:"Pm4"`
+	MT5 int64      `json:"mT5"`
+	Zy4 string     `json:"Zy4"`
+	Vv1 int        `json:"Vv1"`
+	FU2 string     `json:"FU2"`
+	TE9 string     `json:"TE9"`
+	Dg2 string     `json:"Dg2"`
 }
 
-// buildCDIDPayload assembles the encoded identity fields.
-func buildCDIDPayload(s Session, d token.Device) (cdidPayload, error) {
-	p := cdidPayload{
-		Device:  d.ID,
-		IDFV:    s.IDFV,
-		Install: s.InstallID,
-		Token:   s.Token,
+type cdidNested struct {
+	FW2  string `json:"FW2"`
+	SF2W string `json:"SF2W"`
+	JS2  string `json:"JS2"`
+	SJ2S string `json:"SJ2S"`
+	SE1  string `json:"SE1"`
+}
+
+// buildCDIDPayload assembles the encoded identity payload from two mock
+// devices and a time-derived seed.
+func buildCDIDPayload(d token.Device, otherID string, seed int64) (cdidPayload, error) {
+	encUUID, encUUIDRaw, err := cdidEncodeUUID(otherID, seed)
+	if err != nil {
+		return cdidPayload{}, err
 	}
-	if p.IDFV != "" {
-		enc, err := cdidEncodeUUID(p.IDFV, 0)
-		if err != nil {
-			return cdidPayload{}, err
-		}
-		p.IDFV = enc
+	encField, err := cdidEncodeField(d.HardwareID, seed)
+	if err != nil {
+		return cdidPayload{}, err
 	}
-	if p.Install != "" {
-		enc, err := cdidEncodeField(p.Install, 0)
-		if err != nil {
-			return cdidPayload{}, err
-		}
-		p.Install = enc
-	}
-	return p, nil
+	return cdidPayload{
+		KU4: "qfywy_shuzilm_cn", Ke6: "com.coolapk.app", Gl1: "iOS", Ih2: "4.0.0",
+		AAA: "v1.0", BBB: "v1.0", OW5: "16.7.7", Bj9: "2612221", NP1: "CoolMarket", Ls7: "酷安",
+		TP9: d.SalesModel, Th1: seed,
+		Tf8: cdidNested{FW2: d.Model, SF2W: d.HardwareID, JS2: encUUID, SJ2S: encUUIDRaw, SE1: d.SystemVersion},
+		Pm4: d.ID, MT5: 0, Zy4: d.ID, Vv1: 0, FU2: encField, TE9: "", Dg2: "",
+	}, nil
 }
 
 func fetchCDIDFrom(ctx context.Context, host string, encrypted []byte) (string, error) {
@@ -222,11 +245,12 @@ func cdidEncodeField(value string, seed int64) (string, error) {
 	return string(out), nil
 }
 
-// cdidEncodeUUID encodes an identifier through a byte-sum and its MD5.
-func cdidEncodeUUID(value string, seed int64) (string, error) {
+// cdidEncodeUUID encodes an identifier through a byte-sum and its MD5,
+// returning the encoded form and the MD5 substring it was built from.
+func cdidEncodeUUID(value string, seed int64) (string, string, error) {
 	for _, r := range value {
 		if r < 0x20 || r > 0x7e {
-			return "", fmt.Errorf("coolapk: CDID identity supports printable ASCII only")
+			return "", "", fmt.Errorf("coolapk: CDID identity supports printable ASCII only")
 		}
 	}
 	sum := 0
@@ -243,7 +267,8 @@ func cdidEncodeUUID(value string, seed int64) (string, error) {
 			digest = digest[:n]
 		}
 	}
-	return cdidEncodeField(digest, seed)
+	enc, err := cdidEncodeField(digest, seed)
+	return enc, digest, err
 }
 
 func cdidMD5(s string) string {
